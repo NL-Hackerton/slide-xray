@@ -1,0 +1,2 @@
+import{d as e}from"./color-CXVLBbQU.js";function t(t){return{size:{...t.deck.size},slides:t.deck.slides.map(t=>({index:t.index,part:t.part,hiddenSlide:t.hiddenSlide,shapes:t.shapes.map(t=>({key:t.key,name:t.name,kind:t.kind,box:{...t.box},isTitle:t.isTitle,runColors:t.runs.map(t=>e(t.color)),background:t.background.kind===`solid`&&t.background.colors[0]?e(t.background.colors[0]):null}))})),issues:t.issues,views:t.views,score:{...t.score}}}export{t as summarize};
+//# sourceMappingURL=summary-RlkuZWkz.js.map
