@@ -634,13 +634,13 @@ function resolveTableCells(env: SlideEnv, frame: Element, box: Box, slideBg: Fil
   const tblPr = kid(tbl, NS.a, 'tblPr');
   const style = tableStyle(env, tbl);
   const rowsEl = kids(tbl, NS.a, 'tr');
+  // PowerPoint lays a table out from its grid and row heights, not from the frame size, so a
+  // table can be taller than its frame. Rows with h="0" grow to fit their text; when no heights are
+  // stored, spread the frame height evenly.
   const colW = kids(kid(tbl, NS.a, 'tblGrid'), NS.a, 'gridCol').map((g) => attrNum(g, 'w') ?? 0);
-  const totalW = colW.reduce((a, b) => a + b, 0) || 1;
-  // Rows with h="0" grow to fit their text; spread the frame height evenly when no heights are stored.
   const stored = rowsEl.map((tr) => attrNum(tr, 'h') ?? 0);
   const rowH = stored.some((v) => v > 0) ? stored : rowsEl.map(() => box.h / Math.max(1, rowsEl.length));
-  const totalH = rowH.reduce((a, b) => a + b, 0) || 1;
-  const sx = box.w / totalW, sy = box.h / totalH;
+  const sx = colW.some((v) => v > 0) ? 1 : 0, sy = 1;
   const out: TableCellShape[] = [];
   let y = box.y;
   rowsEl.forEach((tr, r) => {
