@@ -108,8 +108,29 @@ interface SrProps extends Highlight {
 
 const hasSpeech = typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
 
+/**
+ * Pick an on-device voice. Some browsers offer cloud voices (localService === false) that send the
+ * text to a speech server; slide text must not leave the device, so those are never used.
+ */
+function useLocalVoice(): SpeechSynthesisVoice | null {
+  const [voice, setVoice] = useState<SpeechSynthesisVoice | null>(null);
+  useEffect(() => {
+    if (!hasSpeech) return;
+    const synth = window.speechSynthesis;
+    const pick = () => {
+      const local = synth.getVoices().filter((v) => v.localService);
+      setVoice(local.find((v) => v.lang.startsWith('en') && v.default) ?? local.find((v) => v.lang.startsWith('en')) ?? local[0] ?? null);
+    };
+    pick();
+    synth.addEventListener('voiceschanged', pick);
+    return () => synth.removeEventListener('voiceschanged', pick);
+  }, []);
+  return voice;
+}
+
 export function ScreenReaderView({ views, ...h }: SrProps) {
   const [speaking, setSpeaking] = useState(false);
+  const voice = useLocalVoice();
   const items = views.screenReader;
 
   // Stop speech when the slide changes or the view unmounts.
@@ -129,6 +150,9 @@ export function ScreenReaderView({ views, ...h }: SrProps) {
     }
     synth.cancel();
     const u = new SpeechSynthesisUtterance(items.map((it) => (roleWord(it.role) ? `${roleWord(it.role)}: ${it.spoken}` : it.spoken)).join('. '));
+    if (!voice) return;
+    u.voice = voice;
+    u.lang = voice.lang;
     u.onend = () => setSpeaking(false);
     u.onerror = () => setSpeaking(false);
     setSpeaking(true);
@@ -144,8 +168,8 @@ export function ScreenReaderView({ views, ...h }: SrProps) {
 
   return (
     <>
-      {hasSpeech && items.length > 0 && (
-        <button type="button" class="btn btn-small listen" aria-pressed={speaking} onClick={listen}>
+      {voice && items.length > 0 && (
+        <button type="button" class="btn btn-small listen" aria-pressed={speaking} onClick={listen} title={`Reads the list with the on-device voice "${voice.name}". No text leaves your computer.`}>
           {speaking ? 'Stop' : 'Listen'}
         </button>
       )}

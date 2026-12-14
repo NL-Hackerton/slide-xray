@@ -26,6 +26,7 @@
     "@types/culori": "4.0.1",
     "@types/jsdom": "30.0.0",
     "@types/node": "26.6.12",
+    "axe-core": "4.14.1",
     "jsdom": "31.3.0",
     "pptxgenjs": "4.0.1",
     "typescript": "7.0.2",

@@ -261,7 +261,7 @@ export function FixSummary({ before, after, fixCount, onGoto }: SummaryProps) {
             ))}
           </tr>
           <tr>
-            <th scope="row">Fixed</th>
+            <th scope="row">Resolved</th>
             {rules.map((r) => (
               <td key={r}>{Math.max(0, (b.get(r) ?? 0) - (a.get(r) ?? 0))}</td>
             ))}

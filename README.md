@@ -82,7 +82,7 @@ flowchart LR
 
 **The fix does not move anything.** Rendering the sample deck before and after fixing with LibreOffice at 60 dpi, the changed pixels per slide were at most 0.12% (the recolored text and a sub-pixel shift of the promoted title).
 
-**Tests.** `npm test` runs 14 unit tests (inheritance, backgrounds, contrast search, every rule, fixes, re-check, byte-identical untouched parts, and a LibreOffice round trip when `soffice` is installed). `npm run e2e` drives the full flow in Chromium and fails on any console error or CSP violation.
+**Tests.** `npm test` runs 14 unit tests (inheritance, backgrounds, contrast search, every rule, fixes, re-check, byte-identical untouched parts, and a LibreOffice round trip when `soffice` is installed). `npm run e2e` drives the full flow in Chromium (fails on any console error or CSP violation), runs axe-core WCAG 2.1 AA rules on every screen of the app itself, and repeats the flow with the keyboard alone.
 
 ## Run locally
 

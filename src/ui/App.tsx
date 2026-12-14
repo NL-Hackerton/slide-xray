@@ -269,6 +269,11 @@ export function App() {
             <button type="button" class="btn" disabled={!session.fixed || !!busy} onClick={download}>
               Download fixed .pptx
             </button>
+            {latest.issues.some((i) => !i.fix) && (
+              <p class="action-note">
+                {plural(latest.issues.filter((i) => !i.fix).length, 'issue')} need{latest.issues.filter((i) => !i.fix).length === 1 ? 's' : ''} a person (alt text or a manual check). See the issue list.
+              </p>
+            )}
             {session.fixed && (
               <div class="seg" role="group" aria-label="Deck shown in the views">
                 <button type="button" class="btn btn-small" aria-pressed={viewing === 'original'} onClick={() => setViewing('original')}>
