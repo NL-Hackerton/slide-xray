@@ -69,6 +69,7 @@ async function sampleDeck() {
     background: { color: '14213D' },
     objects: [
       { placeholder: { options: { name: 'title', type: 'title', x: 0.6, y: 0.4, w: 12, h: 1.1, fontSize: 36, bold: true, color: 'FFFFFF' }, text: '' } },
+      { placeholder: { options: { name: 'body', type: 'body', x: 0.6, y: 2.0, w: 12, h: 1, fontSize: 24, color: '4A4A4A' }, text: '' } },
     ],
   });
 
@@ -118,10 +119,11 @@ async function sampleDeck() {
     { x: 0.6, y: 1.8, w: 12, colW: [4, 4, 4], fontSize: 20, color: '222222', border: { type: 'solid', pt: 1, color: '999999' } },
   );
 
-  // 6. Dark slide: dark gray text on navy background.
+  // 6. Dark slide: dark gray text on navy background. The gray comes from the layout's body
+  // placeholder, not from the slide (the run color is stripped in patchSample).
   s = pptx.addSlide({ masterName: 'DARK' });
   s.addText('Exit ticket', { placeholder: 'title' });
-  s.addText('In one sentence: why does a red blood cell burst in pure water?', { x: 0.6, y: 2.0, w: 12, h: 1, fontSize: 24, color: '4A4A4A' });
+  s.addText('In one sentence: why does a red blood cell burst in pure water?', { placeholder: 'body' });
   s.addText('Post your answer in the discussion board.', { x: 0.6, y: 3.2, w: 12, h: 0.8, fontSize: 20, color: 'D0D0D0' });
 
   const buf = await pptx.write({ outputType: 'nodebuffer' });
@@ -135,6 +137,10 @@ async function patchSample(buf) {
   let xml = await zip.file(slide3).async('string');
   xml = xml.replace(/(<p:cNvPr id="\d+" name="Image \d+") descr="[^"]*"/, '$1');
   zip.file(slide3, xml);
+  const slide6 = 'ppt/slides/slide6.xml';
+  let xml6 = await zip.file(slide6).async('string');
+  xml6 = xml6.replace(/(<a:rPr[^>]*>)<a:solidFill>.*?<\/a:solidFill>(<\/a:rPr><a:t>In one sentence)/, '$1$2');
+  zip.file(slide6, xml6);
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
