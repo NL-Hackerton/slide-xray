@@ -171,8 +171,32 @@ async function stripSlideRunColor(buf) {
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
+// --- table fixture: cell colors from PowerPoint's default table style and from explicit cell values ---
+async function tableFixture() {
+  const pptx = new pptxgen();
+  pptx.layout = 'LAYOUT_WIDE';
+  const s = pptx.addSlide();
+  s.addText('Lab schedule', { x: 0.5, y: 0.3, w: 12, h: 1, fontSize: 32, bold: true, color: '1F3A5F' });
+  s.addTable(
+    [
+      [{ text: 'Week' }, { text: 'Lab' }, { text: 'Due' }],
+      [{ text: '1' }, { text: 'Microscopy' }, { text: 'Friday' }],
+      [{ text: '2' }, { text: 'Osmosis' }, { text: 'Cancelled', options: { color: '999999', fill: { color: 'FFF2CC' } } }],
+    ],
+    { x: 0.5, y: 1.6, w: 12, colW: [4, 4, 4], rowH: [0.6, 0.6, 0.6], fontSize: 20 },
+  );
+  const zip = await JSZip.loadAsync(await pptx.write({ outputType: 'nodebuffer' }));
+  const part = 'ppt/slides/slide1.xml';
+  let xml = await zip.file(part).async('string');
+  // Use PowerPoint's default table style with a header row and banded rows, as a table inserted in PowerPoint has.
+  xml = xml.replace('<a:tblPr/>', '<a:tblPr firstRow="1" bandRow="1"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr>');
+  zip.file(part, xml);
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+}
+
 await mkdir(out('public/samples/'), { recursive: true });
 await mkdir(out('test/fixtures/'), { recursive: true });
 await writeFile(out('public/samples/bio101-week3.pptx'), await sampleDeck());
 await writeFile(out('test/fixtures/theme.pptx'), await themeFixture());
-console.log('wrote public/samples/bio101-week3.pptx, test/fixtures/theme.pptx');
+await writeFile(out('test/fixtures/table.pptx'), await tableFixture());
+console.log('wrote public/samples/bio101-week3.pptx, test/fixtures/theme.pptx, test/fixtures/table.pptx');

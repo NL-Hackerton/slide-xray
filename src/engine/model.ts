@@ -73,6 +73,8 @@ export interface ResolvedShape {
   tableHeader?: boolean;
   /** For tables: cell text in row-major order. */
   cells?: string[][];
+  /** For a table cell: key of the table it belongs to (cells are checked like text but are not separate objects). */
+  cellOf?: string;
   /** p:sp / p:pic / p:graphicFrame element. */
   el: Element;
   /** p:cNvPr element. */

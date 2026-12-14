@@ -13,7 +13,7 @@ import {
 } from './color';
 import type { Background, Box, ParaSpacing, ResolvedDeck, ResolvedRun, ResolvedShape, ResolvedSlide, ShapeKind, Step } from './model';
 import type { PptxPackage } from './package';
-import { DECORATIVE_EXT_URI, NS, attrBool, attrNum, desc, elementChildren, kid, kids, path } from './xml';
+import { DECORATIVE_EXT_URI, NS, attrBool, attrNum, desc, elementChildren, kid, kids, parseXml, path } from './xml';
 
 const DEFAULT_SIZE_PT = 18;
 const DEFAULT_SLIDE = { w: 12192000, h: 6858000 };
@@ -567,6 +567,149 @@ function tableInfo(el: Element): { header: boolean; cells: string[][] } {
   return { header, cells };
 }
 
+// ---------------------------------------------------------------------------
+// Table cells
+
+/**
+ * PowerPoint's default table style ("Medium Style 2 - Accent 1"). Files reference built-in styles
+ * by GUID and often do not store their definition, so the default one is defined here. Other
+ * built-in styles are only used when the file stores them in ppt/tableStyles.xml.
+ */
+const DEFAULT_TABLE_STYLE_ID = '{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}';
+const DEFAULT_TABLE_STYLE_XML = `<a:tblStyle xmlns:a="${NS.a}" styleId="${DEFAULT_TABLE_STYLE_ID}" styleName="Medium Style 2 - Accent 1">
+<a:wholeTbl><a:tcTxStyle><a:fontRef idx="minor"/><a:schemeClr val="dk1"/></a:tcTxStyle><a:tcStyle><a:fill><a:solidFill><a:schemeClr val="accent1"><a:tint val="20000"/></a:schemeClr></a:solidFill></a:fill></a:tcStyle></a:wholeTbl>
+<a:band1H><a:tcStyle><a:fill><a:solidFill><a:schemeClr val="accent1"><a:tint val="40000"/></a:schemeClr></a:solidFill></a:fill></a:tcStyle></a:band1H>
+<a:band1V><a:tcStyle><a:fill><a:solidFill><a:schemeClr val="accent1"><a:tint val="40000"/></a:schemeClr></a:solidFill></a:fill></a:tcStyle></a:band1V>
+<a:lastCol><a:tcTxStyle b="on"><a:fontRef idx="minor"/><a:schemeClr val="lt1"/></a:tcTxStyle><a:tcStyle><a:fill><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:fill></a:tcStyle></a:lastCol>
+<a:firstCol><a:tcTxStyle b="on"><a:fontRef idx="minor"/><a:schemeClr val="lt1"/></a:tcTxStyle><a:tcStyle><a:fill><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:fill></a:tcStyle></a:firstCol>
+<a:lastRow><a:tcTxStyle b="on"><a:fontRef idx="minor"/><a:schemeClr val="lt1"/></a:tcTxStyle><a:tcStyle><a:fill><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:fill></a:tcStyle></a:lastRow>
+<a:firstRow><a:tcTxStyle b="on"><a:fontRef idx="minor"/><a:schemeClr val="lt1"/></a:tcTxStyle><a:tcStyle><a:fill><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:fill></a:tcStyle></a:firstRow>
+</a:tblStyle>`;
+
+function tableStyle(env: SlideEnv, tbl: Element | null): { el: Element | null; known: boolean } {
+  const tblPr = kid(tbl, NS.a, 'tblPr');
+  const styleId = kid(tblPr, NS.a, 'tableStyleId')?.textContent?.trim() ?? null;
+  // A table without a style ID is drawn without a table style (the list's "def" only applies to new tables).
+  if (!styleId) return { el: null, known: true };
+  const list = env.pkg.xml('ppt/tableStyles.xml')?.documentElement ?? null;
+  const id = styleId;
+  const stored = kids(list, NS.a, 'tblStyle').find((s) => s.getAttribute('styleId') === id);
+  if (stored) return { el: stored, known: true };
+  if (id === DEFAULT_TABLE_STYLE_ID) return { el: parseXml(DEFAULT_TABLE_STYLE_XML).documentElement, known: true };
+  return { el: null, known: false };
+}
+
+/** Style regions that apply to a cell, highest priority first. */
+function cellRegions(tblPr: Element | null, r: number, c: number, rows: number, cols: number): string[] {
+  const on = (name: string) => attrBool(tblPr, name) ?? false;
+  const out: string[] = [];
+  if (on('firstRow') && r === 0) out.push('firstRow');
+  if (on('lastRow') && r === rows - 1) out.push('lastRow');
+  if (on('firstCol') && c === 0) out.push('firstCol');
+  if (on('lastCol') && c === cols - 1) out.push('lastCol');
+  const bodyRow = r - (on('firstRow') ? 1 : 0);
+  const bodyCol = c - (on('firstCol') ? 1 : 0);
+  if (on('bandRow') && bodyRow >= 0) out.push(bodyRow % 2 === 0 ? 'band1H' : 'band2H');
+  if (on('bandCol') && bodyCol >= 0) out.push(bodyCol % 2 === 0 ? 'band1V' : 'band2V');
+  out.push('wholeTbl');
+  return out;
+}
+
+interface TableCellShape {
+  r: number;
+  c: number;
+  box: Box;
+  runs: ResolvedRun[];
+  background: Background;
+}
+
+/**
+ * Resolve every table cell into text runs with effective color, size and background, so the same
+ * contrast and hidden-text rules apply to tables. Cells of a table whose built-in style is not stored
+ * in the file are skipped unless their fill and text colors are all explicit.
+ */
+function resolveTableCells(env: SlideEnv, frame: Element, box: Box, slideBg: Fill, below: DrawnShape[]): TableCellShape[] {
+  const tbl = path(frame, 'a:graphic', 'a:graphicData', 'a:tbl');
+  if (!tbl) return [];
+  const tblPr = kid(tbl, NS.a, 'tblPr');
+  const style = tableStyle(env, tbl);
+  const rowsEl = kids(tbl, NS.a, 'tr');
+  const colW = kids(kid(tbl, NS.a, 'tblGrid'), NS.a, 'gridCol').map((g) => attrNum(g, 'w') ?? 0);
+  const totalW = colW.reduce((a, b) => a + b, 0) || 1;
+  // Rows with h="0" grow to fit their text; spread the frame height evenly when no heights are stored.
+  const stored = rowsEl.map((tr) => attrNum(tr, 'h') ?? 0);
+  const rowH = stored.some((v) => v > 0) ? stored : rowsEl.map(() => box.h / Math.max(1, rowsEl.length));
+  const totalH = rowH.reduce((a, b) => a + b, 0) || 1;
+  const sx = box.w / totalW, sy = box.h / totalH;
+  const out: TableCellShape[] = [];
+  let y = box.y;
+  rowsEl.forEach((tr, r) => {
+    let x = box.x;
+    kids(tr, NS.a, 'tc').forEach((tc, c) => {
+      const w = (colW[c] ?? 0) * sx, h = (rowH[r] ?? 0) * sy;
+      const cellBox = { x, y, w, h };
+      x += w;
+      if (tc.getAttribute('hMerge') === '1' || tc.getAttribute('vMerge') === '1') return;
+      const regions = style.el ? cellRegions(tblPr, r, c, rowsEl.length, colW.length).map((n) => kid(style.el, NS.a, n)).filter((e): e is Element => !!e) : [];
+      const ownFill = fillFromProps(kid(tc, NS.a, 'tcPr'), env.ctx);
+      let fill: Fill = ownFill ?? { kind: 'none' };
+      if (!ownFill) {
+        for (const reg of regions) {
+          const tcStyle = kid(reg, NS.a, 'tcStyle');
+          const f = fillFromProps(kid(tcStyle, NS.a, 'fill'), env.ctx) ?? fillFromStyleRef(kid(tcStyle, NS.a, 'fillRef'), env.ctx, env.theme, false);
+          if (f) {
+            fill = f;
+            break;
+          }
+        }
+      }
+      const styleText = regions.map((reg) => kid(reg, NS.a, 'tcTxStyle')).filter((e): e is Element => !!e);
+      const styleColor = styleText.map((t) => colorChild(t)).find((e): e is Element => !!e);
+      const styleBold = styleText.map((t) => t.getAttribute('b')).find((b): b is string => !!b);
+      const runs: ResolvedRun[] = [];
+      kids(kid(tc, NS.a, 'txBody'), NS.a, 'p').forEach((p, para) => {
+        for (const run of elementChildren(p)) {
+          if (run.namespaceURI !== NS.a || (run.localName !== 'r' && run.localName !== 'fld')) continue;
+          const text = kid(run, NS.a, 't')?.textContent ?? '';
+          if (!text) continue;
+          const rPr = kid(run, NS.a, 'rPr');
+          const own = rPr ? colorFromProps(rPr, env.ctx) : undefined;
+          const fromStyle = styleColor ? resolveColor(styleColor, env.ctx) : null;
+          let color: RGBA;
+          let colorFrom: Step[];
+          if (own === 'none') {
+            color = { ...BLACK, a: 0 };
+            colorFrom = [{ part: shortPart(env.slide.part), where: 'table cell run properties' }];
+          } else if (own) {
+            color = own;
+            colorFrom = [{ part: shortPart(env.slide.part), where: 'table cell run properties' }];
+          } else if (fromStyle) {
+            color = fromStyle;
+            colorFrom = [{ part: shortPart(env.slide.part), where: 'table cell (no own color)' }, { part: style.el?.ownerDocument === env.pkg.xml('ppt/tableStyles.xml') ? 'tableStyles.xml' : 'PowerPoint default table style', where: 'table style text color' }];
+          } else {
+            color = env.ctx.scheme.get(env.ctx.clrMap.tx1 ?? 'dk1') ?? BLACK;
+            colorFrom = [{ part: env.themePart ? shortPart(env.themePart) : 'theme', where: 'default text color tx1' }];
+          }
+          const sz = attrNum(rPr, 'sz');
+          const size = sz != null ? sz / 100 : DEFAULT_SIZE_PT;
+          const b = attrBool(rPr, 'b') ?? (styleBold ? styleBold === 'on' || styleBold === '1' : false);
+          runs.push({
+            text, color, colorFrom, sizePt: size, baseSizePt: size,
+            sizeFrom: [{ part: shortPart(env.slide.part), where: sz != null ? 'table cell run properties' : 'PowerPoint default 18 pt' }],
+            bold: b, font: kid(rPr, NS.a, 'latin')?.getAttribute('typeface') ?? '+mn-lt', para, el: run,
+          });
+        }
+      });
+      // Unknown built-in style: colors without explicit cell values cannot be resolved; skip those cells.
+      const explicit = !!ownFill && runs.every((rn) => !!kid(rn.el, NS.a, 'rPr') && colorFromProps(kid(rn.el, NS.a, 'rPr')!, env.ctx) !== undefined);
+      if (!style.known && !explicit) return;
+      out.push({ r, c, box: cellBox, runs, background: backgroundUnder(cellBox, slideBg, below, fill) });
+    });
+    y += (rowH[r] ?? 0) * sy;
+  });
+  return out;
+}
+
 function notesText(pkg: PptxPackage, slidePart: string): string {
   const notesPart = pkg.notesOf(slidePart);
   const doc = notesPart ? pkg.xml(notesPart) : null;
@@ -623,6 +766,14 @@ export function resolveSlide(pkg: PptxPackage, part: string, index: number, size
   for (const w of items) {
     drawn.push({ el: w.el, box: shapeBox(env, w.el, slide, w.t), fill: shapeFill(env, w.el, slide), owner: slide, rectLike: isRectLike(w.el) });
   }
+  // Shape IDs should be unique per slide but some generators repeat them; keys must stay unique.
+  const usedKeys = new Set<string>();
+  const uniqueKey = (base: string) => {
+    let key = base;
+    for (let n = 2; usedKeys.has(key); n++) key = `${base}#${n}`;
+    usedKeys.add(key);
+    return key;
+  };
   items.forEach((w, i) => {
     const el = w.el;
     const d = drawn[masterCount + i]!;
@@ -642,8 +793,9 @@ export function resolveSlide(pkg: PptxPackage, part: string, index: number, size
     const ownFill = d.fill;
     const background: Background = kind === 'text' ? backgroundUnder(box, slideBg, below, ownFill) : { kind: 'unknown', reason: 'not a text shape' };
     const table = kind === 'table' ? tableInfo(el) : null;
+    const shapeKey = uniqueKey(`${index}:${id}`);
     shapes.push({
-      key: `${index}:${id}`,
+      key: shapeKey,
       slide: index,
       id,
       name,
@@ -666,6 +818,36 @@ export function resolveSlide(pkg: PptxPackage, part: string, index: number, size
       cNvPr,
       topEl: w.topEl,
     });
+    if (kind === 'table') {
+      const tableKey = shapeKey;
+      for (const cell of resolveTableCells(env, el, box, slideBg, below)) {
+        const cellId = `${id}:r${cell.r}c${cell.c}`;
+        shapes.push({
+          key: `${shapeKey}:r${cell.r}c${cell.c}`,
+          slide: index,
+          id: cellId,
+          name: `${name || 'Table'} cell ${cell.r + 1},${cell.c + 1}`,
+          kind: 'text',
+          box: cell.box,
+          top: w.top,
+          hidden: (attrBool(cNvPr, 'hidden') ?? false) || w.hiddenAncestor,
+          descr: '',
+          decorative: false,
+          phType: null,
+          isTitle: false,
+          runs: cell.runs,
+          paraAlign: [],
+          paraSpacing: [],
+          anchor: 't',
+          background: cell.background,
+          opaqueFill: false,
+          cellOf: tableKey,
+          el,
+          cNvPr: null,
+          topEl: w.topEl,
+        });
+      }
+    }
   });
 
   return {

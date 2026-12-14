@@ -62,6 +62,8 @@ export function buildViews(deck: ResolvedDeck, vis: Map<string, ShapeVisibility>
     const screenReader: ScreenReaderItem[] = [];
     const ai: AiTextSegment[] = [];
     for (const s of slide.shapes) {
+      // Table cells are read as part of their table.
+      if (s.cellOf) continue;
       const v = vis.get(s.key);
       const item = screenReaderItem(s, v);
       if (item) screenReader.push(item);

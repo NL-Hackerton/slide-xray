@@ -19,16 +19,16 @@ Measured on 2026-12-14 with the engine in this repository (`node .cache/cli.mjs 
 | 08 | [zenodo.org/records/14566172](https://zenodo.org/records/14566172) | CC-BY-4.0 | 22 | 28 | 0 | 0 | 1 | 1 | 26 | 1 | 83 → 84 | 0 | 22 |
 | 09 | [zenodo.org/records/14358178](https://zenodo.org/records/14358178) | CC-BY-SA-4.0 | 10 | 21 | 1 | 2 | 4 | 7 | 7 | 11 | 85 → 92 | 0 | 10 |
 | 10 | [zenodo.org/records/14874527](https://zenodo.org/records/14874527) | CC-BY-4.0 | 49 | 101 | 13 | 3 | 48 | 5 | 32 | 18 | 64 → 69 | 0 | 49 |
-| 11 | [zenodo.org/records/15090794](https://zenodo.org/records/15090794) | CC-BY-4.0 | 16 | 84 | 48 | 0 | 16 | 3 | 16 | 5 | 75 → 78 | 0 | 16 |
+| 11 | [zenodo.org/records/15090794](https://zenodo.org/records/15090794) | CC-BY-4.0 | 16 | 109 | 73 | 0 | 16 | 3 | 16 | 5 | 75 → 78 | 0 | 16 |
 | 12 | [zenodo.org/records/3531585](https://zenodo.org/records/3531585) | CC-BY-4.0 | 15 | 55 | 53 | 0 | 0 | 0 | 2 | 0 | 99 → 99 | 0 | 15 |
 | 13 | [zenodo.org/records/21060880](https://zenodo.org/records/21060880) | CC-BY-4.0 | 27 | 124 | 60 | 0 | 2 | 11 | 51 | 12 | 71 → 76 | 0 | 27 |
 | 14 | [zenodo.org/records/7682521](https://zenodo.org/records/7682521) | CC-BY-4.0 | 20 | 53 | 28 | 0 | 4 | 6 | 11 | 34 | 80 → 94 | 0 | 20 |
-| 15 | [zenodo.org/records/20644027](https://zenodo.org/records/20644027) | CC-BY-4.0 | 51 | 360 | 123 | 1 | 35 | 37 | 164 | 177 | 54 → 76 | 0 | 50 |
-| **Total** | 16 decks | | **735** | **2,260** | 867 | 29 | 194 | 243 | 784 | 844 | median 82.5 → 88.0 | **0** | 16 of 16 open |
+| 15 | [zenodo.org/records/20644027](https://zenodo.org/records/20644027) | CC-BY-4.0 | 51 | 360 | 123 | 1 | 35 | 37 | 164 | 177 | 54 → 77 | 0 | 50 |
+| **Total** | 16 decks | | **735** | **2,285** | 892 | 29 | 194 | 243 | 784 | 844 | median 82.5 → 88.0 | **0** | 16 of 16 open |
 
 \* Contrast includes text over photos and irregular shapes, which is listed for a human check rather than fixed.
 
-**Does the fix change how slides look?** Every exported page of each original and fixed deck was rendered with LibreOffice at 40 dpi and compared with ImageMagick (`compare -metric AE -fuzz 2%`). Across 727 pages, 718 changed by less than 1% of their pixels; the mean per deck was at most 0.16%. The 9 pages above 1% are: 5 slides in deck 10 where white titles on a green background were darkened to pass contrast (an intended, visible change), 2 slides (decks 11 and 15) with recolored light-colored text, 1 table in deck 04 whose new header row takes the table style's header formatting, and 1 contact slide in deck 15 where a line reflowed after invisible text was removed from it.
+**Does the fix change how slides look?** Every exported page of each original and fixed deck was rendered with LibreOffice at 40 dpi and compared with ImageMagick (`compare -metric AE -fuzz 2%`). Across 727 pages, 718 changed by less than 1% of their pixels; the mean per deck was at most 0.16%. The 9 pages above 1% are: 5 slides in deck 10 where white titles on a green background were darkened to pass contrast (an intended, visible change), 2 slides (decks 11 and 15) with recolored light-colored text, 1 table in deck 04 whose new header row takes the table style's header formatting (white on yellow, 1.35:1, which the re-check catches and darkens to pass), and 1 contact slide in deck 15 where a line reflowed after invisible text was removed from it.
 
 **Spot checks against rendered slides** (LibreOffice render compared with the finding):
 

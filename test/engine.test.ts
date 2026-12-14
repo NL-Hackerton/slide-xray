@@ -81,6 +81,30 @@ describe('nearestPassingColor', () => {
   });
 });
 
+describe('table cells', () => {
+  const table = readFileSync('test/fixtures/table.pptx');
+
+  test('cell colors come from the default table style unless the cell sets its own', async () => {
+    const r = await analyze(table);
+    // Header text is white on accent 1 and body text dark on light accent tints: both pass.
+    // Only the cell with explicit gray text on light yellow fails.
+    const contrast = r.issues.filter((i) => i.rule === 'contrast');
+    expect(contrast.map((i) => i.shapeKey)).toEqual([expect.stringMatching(/:r2c2$/)]);
+    expect(contrast[0]!.fix).toBeTruthy();
+    // The table is read once, not once more per cell.
+    expect(r.views[0]!.screenReader.filter((x) => x.role === 'table')).toHaveLength(1);
+    expect(r.views[0]!.screenReader.some((x) => x.spoken.includes('Cancelled') && x.role !== 'table')).toBe(false);
+  });
+
+  test('fixing recolors the cell text and the re-check passes', async () => {
+    const before = await analyze(table);
+    const fixed = await applyFixes(table, autoFixes(before));
+    const after = await analyze(fixed);
+    expect(after.issues.filter((i) => i.rule === 'contrast')).toEqual([]);
+    expect(after.score.value).toBe(100);
+  });
+});
+
 describe('fixing', () => {
   async function fixAll(bytes: Uint8Array | Buffer) {
     const before = await analyze(bytes);

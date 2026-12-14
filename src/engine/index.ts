@@ -7,11 +7,19 @@ import { buildViews } from './views';
 
 export type * from './model';
 
+/** The check an issue fails: all cells of a table share one check; zero-width and hidden text in one object share one. */
+function checkId(i: Issue): string {
+  if (i.shapeKey && TABLE_CELL_KEY.test(i.shapeKey)) return `table-cells:${i.shapeKey.replace(TABLE_CELL_KEY, '')}`;
+  return i.id.startsWith('zero-width:') ? `hidden:${i.shapeKey}` : i.id;
+}
+
+const TABLE_CELL_KEY = /:r\d+c\d+$/;
+
 /**
  * Accessibility score: share of checks that pass. Each slide contributes a title check and a
  * reading-order check; each text shape a contrast and a hidden-text check; each image or chart
- * an alt-text check; each table a header check. Checks that need a human eye (text on pictures)
- * are reported but not counted.
+ * an alt-text check; each table a header check and one check for the text in its cells. Checks
+ * that need a human eye (text on pictures) are reported but not counted.
  */
 function score(deck: ResolvedDeck, issues: Issue[]): Report['score'] {
   let total = 0;
@@ -19,15 +27,16 @@ function score(deck: ResolvedDeck, issues: Issue[]): Report['score'] {
     if (!slide.hiddenSlide) total += 1; // title
     total += 1; // reading order
     for (const s of slide.shapes) {
+      if (s.cellOf) continue; // cells are counted with their table
       if (s.kind === 'text' && s.runs.length) total += 2;
       else if (['picture', 'chart', 'media'].includes(s.kind) && !s.decorative) total += 1;
-      else if (s.kind === 'table') total += 1;
+      else if (s.kind === 'table') total += 2; // header row, and text contrast/visibility of its cells
     }
   }
   const failed = new Set(
     issues
       .filter((i) => !(i.rule === 'contrast' && !i.fix) && i.rule !== 'duplicate-title')
-      .map((i) => (i.id.startsWith('zero-width:') ? `hidden:${i.shapeKey}` : i.id)),
+      .map(checkId),
   ).size;
   const passed = Math.max(0, total - failed);
   return { value: total ? Math.round((passed / total) * 100) : 100, passed, total };

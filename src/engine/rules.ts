@@ -93,7 +93,7 @@ function hiddenIssues(slide: ResolvedSlide, ctx: RuleContext): Issue[] {
       // Removing a whole shape also removes its fill, which may be visible (a white box behind a
       // picture, a colored panel). Only shapes nobody can see at all are removed; otherwise only the text.
       const fix: Fix =
-        allHidden && (reason === 'off-slide' || reason === 'hidden-shape')
+        allHidden && !s.cellOf && (reason === 'off-slide' || reason === 'hidden-shape')
           ? { kind: 'remove-shape', slide: slide.index, shapeKey: s.key }
           : { kind: 'remove-runs', slide: slide.index, shapeKey: s.key, runIndexes: hiddenRuns };
       out.push({
@@ -159,7 +159,7 @@ const TITLE_MIN_WIDTH = 0.4;
 function titleCandidate(slide: ResolvedSlide, ctx: RuleContext): ResolvedShape | null {
   // A heading spans a good part of the slide; narrow labels and word-cloud words do not qualify.
   const candidates = slide.shapes.filter(
-    (s) => s.kind === 'text' && !s.phType && onSlideVisible(s, ctx) && shapeText(s) && s.box.y < slide.size.h * 0.3 && s.box.w >= slide.size.w * TITLE_MIN_WIDTH,
+    (s) => s.kind === 'text' && !s.phType && !s.cellOf && onSlideVisible(s, ctx) && shapeText(s) && s.box.y < slide.size.h * 0.3 && s.box.w >= slide.size.w * TITLE_MIN_WIDTH,
   );
   if (!candidates.length) return null;
   const size = (s: ResolvedShape) => Math.max(...s.runs.map((r) => r.sizePt));

@@ -78,14 +78,14 @@ Because a deck we built ourselves can favor our own tool, we also ran two of the
 
 **Sixteen real lecture decks.** We ran the engine on all 16 CC-licensed lecture decks (.pptx, under 30 MB) returned by a Zenodo search for lecture slides — 735 slides in total. The decks are not redistributed; the records and per-deck numbers are in [docs/evaluation.md](docs/evaluation.md).
 
-- 2,260 findings: 784 images without alt text, 867 contrast findings (including text on photos flagged for a human check), 243 reading-order problems, 194 slides without a title, 29 pieces of hidden text (12 same color as the background, 7 covered by another object, 7 off the slide, 3 with zero-width characters).
+- 2,285 findings: 784 images without alt text, 892 contrast findings (including text on photos flagged for a human check), 243 reading-order problems, 194 slides without a title, 29 pieces of hidden text (12 same color as the background, 7 covered by another object, 7 off the slide, 3 with zero-width characters).
 - After **Fix all**, re-checking every fixed file found **0 remaining automatic fixes** in all 16 decks; median score went from 82.5 to 88.0. What remains is work only a person can do — mostly alt text.
 - All 16 fixed decks open in LibreOffice Impress and export to PDF with the same page count as the originals.
 - We compared flagged slides against rendered images. One false positive (a white freeform line pattern treated as a filled rectangle behind a title) led to the rule that text over irregular shapes is sent to a human check instead of guessed.
 
-**Fixes keep the look.** We rendered every exported page of all 16 original and fixed decks with LibreOffice (727 pages) and compared pixels. 718 pages changed by less than 1%; the mean per deck was at most 0.16%. The 9 pages above 1% are explained: 5 white titles on a green background darkened to pass contrast (an intended, visible change), 2 recolored light-colored text, 1 table whose new header row takes the table style's header formatting (as ticking "Header Row" does in PowerPoint), and 1 line that reflowed after invisible text was removed from it. On the sample deck the largest change is 0.12% of a slide.
+**Fixes keep the look.** We rendered every exported page of all 16 original and fixed decks with LibreOffice (727 pages) and compared pixels. 718 pages changed by less than 1%; the mean per deck was at most 0.16%. The 9 pages above 1% are explained: 5 white titles on a green background darkened to pass contrast (an intended, visible change), 2 recolored light-colored text, 1 table whose new header row takes the table style's header formatting (as ticking "Header Row" does in PowerPoint; that style's white-on-yellow header is 1.35:1, so the re-check darkens the header text), and 1 line that reflowed after invisible text was removed from it. On the sample deck the largest change is 0.12% of a slide.
 
-**Tests.** `npm test` runs 14 unit tests (inheritance, backgrounds, contrast search, every rule, fixes, re-check, byte-identical untouched parts, and a LibreOffice round trip when `soffice` is installed). `npm run e2e` drives the full flow in Chromium (fails on any console error or CSP violation), runs axe-core WCAG 2.1 AA rules on every screen of the app itself, and repeats the flow with the keyboard alone.
+**Tests.** `npm test` runs 16 unit tests (inheritance, backgrounds, contrast search, every rule, fixes, re-check, byte-identical untouched parts, and a LibreOffice round trip when `soffice` is installed). `npm run e2e` drives the full flow in Chromium (fails on any console error or CSP violation), runs axe-core WCAG 2.1 AA rules on every screen of the app itself, and repeats the flow with the keyboard alone.
 
 ## Run locally
 
@@ -113,7 +113,7 @@ No API keys are needed.
 
 - PowerPoint .pptx only (not .ppt, .key, PDF, or Google Slides links; export Google Slides to .pptx first).
 - Text on pictures, SmartArt, and charts is not contrast-checked automatically; it is listed for a human check.
-- Table text uses the table style's colors, which are not resolved yet.
+- Table cells are checked with the colors of PowerPoint's default table style or of any table style stored in the file. Tables that use another built-in style the file does not store are skipped unless their cells set their own colors.
 - Alt text quality cannot be judged automatically; only missing or file-name alt text is flagged.
 
 ## Built with / code we did not write
