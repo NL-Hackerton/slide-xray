@@ -4,4 +4,3 @@ test-results/
 playwright-report/
 test/out/
 .cache/
-test/inspect.test.ts
