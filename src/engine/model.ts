@@ -164,8 +164,12 @@ export interface ScreenReaderItem {
 
 export interface AiTextSegment {
   shapeKey: string | null;
+  /** Full extracted text of the shape; paragraphs separated by newlines, invisible characters as [U+XXXX]. */
   text: string;
+  /** True when every part is hidden from sighted readers. */
   hidden: boolean;
+  /** The same text split into stretches that sighted readers can and cannot see. */
+  parts: Array<{ text: string; hidden: boolean }>;
   source: 'slide' | 'notes';
 }
 
