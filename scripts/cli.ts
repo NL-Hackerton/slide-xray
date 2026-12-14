@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { JSDOM } from 'jsdom';
-import { analyze, applyFixes, autoFixes } from '../src/engine/index';
+import { analyze, autoFixes, fixAll } from '../src/engine/index';
 
 // The engine uses the platform XML DOM; in Node it comes from jsdom.
 const { window } = new JSDOM('');
@@ -34,10 +34,9 @@ if (cmd === 'analyze' && input) {
 } else if (cmd === 'fix' && input && output) {
   const bytes = readFileSync(input);
   const before = await analyze(bytes);
-  const fixed = await applyFixes(bytes, autoFixes(before));
+  const { bytes: fixed, report: after, passes } = await fixAll(bytes);
   writeFileSync(output, fixed);
-  const after = await analyze(fixed);
-  console.log(`score ${before.score.value} -> ${after.score.value}; issues ${before.issues.length} -> ${after.issues.length}`);
+  console.log(`score ${before.score.value} -> ${after.score.value}; issues ${before.issues.length} -> ${after.issues.length}; passes ${passes}; automatic fixes left ${autoFixes(after).length}`);
 } else {
   console.error('usage: cli analyze <deck.pptx> [--json] | cli fix <in.pptx> <out.pptx>');
   process.exit(2);

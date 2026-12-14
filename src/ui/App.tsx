@@ -37,6 +37,8 @@ interface Session {
   original: Version;
   fixed: Version | null;
   fixes: Fix[];
+  /** "Fix all" was used: after applying `fixes`, keep applying automatic fixes the re-check finds (e.g. a promoted title that must now be read first). */
+  followUp: boolean;
   mode: AnalysisMode;
   /** performance.now() when the file was opened; requests after this are counted. */
   since: number;
@@ -109,7 +111,7 @@ export function App() {
       const since = performance.now();
       const { summary, mode } = await runAnalysis(bytes);
       disposeDecks();
-      setSession({ name, original: { bytes, summary, deck: null }, fixed: null, fixes: [], mode, since });
+      setSession({ name, original: { bytes, summary, deck: null }, fixed: null, fixes: [], followUp: false, mode, since });
       setSlide(0);
       setViewing('original');
       setShowAll(false);
@@ -139,14 +141,22 @@ export function App() {
     }
   }
 
-  async function fix(added: Fix[]) {
+  async function fix(added: Fix[], all = false) {
     if (!session || !added.length) return;
     const fixes = mergeFixes(session.fixes, added);
+    const followUp = session.followUp || all;
     setBusy(`Applying ${plural(fixes.length, 'fix', 'fixes')} and re-checking the file…`);
     try {
-      const bytes = await applyFixes(session.original.bytes, fixes);
-      const { summary } = await runAnalysis(bytes);
-      setSession({ ...session, fixes, fixed: { bytes, summary, deck: null } });
+      let bytes = await applyFixes(session.original.bytes, fixes);
+      let { summary } = await runAnalysis(bytes);
+      // Follow-up passes operate on the fixed file, whose shape keys they come from.
+      for (let pass = 0; followUp && pass < 2; pass++) {
+        const pending = summary.issues.flatMap((i) => (i.fix ? [i.fix] : []));
+        if (!pending.length) break;
+        bytes = await applyFixes(bytes, pending);
+        ({ summary } = await runAnalysis(bytes));
+      }
+      setSession({ ...session, fixes, followUp, fixed: { bytes, summary, deck: null } });
       setViewing('fixed');
       setStatus(`Re-check complete. Accessibility score ${session.original.summary.score.value} → ${summary.score.value}. ${plural(summary.issues.length, 'issue')} remaining.`);
       attachDeck(bytes, 'fixed');
@@ -253,7 +263,7 @@ export function App() {
             </p>
           </div>
           <div class="actions">
-            <button type="button" class="btn btn-primary" disabled={!!busy || autoLeft.length === 0} onClick={() => fix(autoLeft.map((i) => i.fix!))}>
+            <button type="button" class="btn btn-primary" disabled={!!busy || autoLeft.length === 0} onClick={() => fix(autoLeft.map((i) => i.fix!), true)}>
               Fix all automatic issues{autoLeft.length ? ` (${autoLeft.length})` : ''}
             </button>
             <button type="button" class="btn" disabled={!session.fixed || !!busy} onClick={download}>

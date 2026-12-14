@@ -53,3 +53,23 @@ export async function applyFixes(bytes: ArrayBuffer | Uint8Array, fixes: Fix[]):
 export function autoFixes(report: Report): Fix[] {
   return report.issues.flatMap((i) => (i.fix ? [i.fix] : []));
 }
+
+
+/**
+ * Apply every automatic fix, re-check, and repeat while new automatic fixes appear (for example a
+ * promoted title that now needs to move first in reading order). `extra` fixes (alt text typed by
+ * the user) are applied in the first pass. Stops after `maxPasses`.
+ */
+export async function fixAll(bytes: ArrayBuffer | Uint8Array, extra: Fix[] = [], maxPasses = 3): Promise<{ bytes: Uint8Array; report: Report; passes: number }> {
+  let current = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let report = await analyze(current);
+  let passes = 0;
+  let pending = [...autoFixes(report), ...extra];
+  while (pending.length && passes < maxPasses) {
+    current = await applyFixes(current, pending);
+    report = await analyze(current);
+    passes += 1;
+    pending = autoFixes(report);
+  }
+  return { bytes: current, report, passes };
+}
