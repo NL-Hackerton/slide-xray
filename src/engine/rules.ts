@@ -90,9 +90,12 @@ function hiddenIssues(slide: ResolvedSlide, ctx: RuleContext): Issue[] {
       const first = v.runs[hiddenRuns[0]!]!;
       const reason = first.kind === 'hidden' ? first.reason : 'same-as-background';
       const allHidden = hiddenRuns.length === s.runs.length;
-      const fix: Fix = allHidden
-        ? { kind: 'remove-shape', slide: slide.index, shapeKey: s.key }
-        : { kind: 'remove-runs', slide: slide.index, shapeKey: s.key, runIndexes: hiddenRuns };
+      // Removing a whole shape also removes its fill, which may be visible (a white box behind a
+      // picture, a colored panel). Only shapes nobody can see at all are removed; otherwise only the text.
+      const fix: Fix =
+        allHidden && (reason === 'off-slide' || reason === 'hidden-shape')
+          ? { kind: 'remove-shape', slide: slide.index, shapeKey: s.key }
+          : { kind: 'remove-runs', slide: slide.index, shapeKey: s.key, runIndexes: hiddenRuns };
       out.push({
         id: `hidden:${s.key}`,
         rule: 'hidden-text',
@@ -150,9 +153,13 @@ function altIssues(slide: ResolvedSlide, ctx: RuleContext): Issue[] {
   return out;
 }
 
+/** Minimum width of a text box, relative to the slide, for it to be offered as the slide title. */
+const TITLE_MIN_WIDTH = 0.4;
+
 function titleCandidate(slide: ResolvedSlide, ctx: RuleContext): ResolvedShape | null {
+  // A heading spans a good part of the slide; narrow labels and word-cloud words do not qualify.
   const candidates = slide.shapes.filter(
-    (s) => s.kind === 'text' && !s.phType && onSlideVisible(s, ctx) && shapeText(s) && s.box.y < slide.size.h * 0.3,
+    (s) => s.kind === 'text' && !s.phType && onSlideVisible(s, ctx) && shapeText(s) && s.box.y < slide.size.h * 0.3 && s.box.w >= slide.size.w * TITLE_MIN_WIDTH,
   );
   if (!candidates.length) return null;
   const size = (s: ResolvedShape) => Math.max(...s.runs.map((r) => r.sizePt));
@@ -211,9 +218,18 @@ function duplicateTitleIssues(titles: Map<string, number[]>): Issue[] {
 
 interface TopItem {
   top: number;
+  /** Bounds of every object in this top-level entry (null when unknown, e.g. unsupported content). */
   box: Box | null;
+  /** Bounds of the visible objects only, used for visual reading order. */
+  visualBox: Box | null;
   readable: boolean; // contributes something a screen reader announces
   isTitle: boolean;
+}
+
+function unionBox(boxes: Box[]): Box | null {
+  if (!boxes.length) return null;
+  const x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y));
+  return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
 }
 
 function topItems(slide: ResolvedSlide, ctx: RuleContext): TopItem[] {
@@ -224,17 +240,15 @@ function topItems(slide: ResolvedSlide, ctx: RuleContext): TopItem[] {
   for (let t = 0; t < count; t++) {
     const members = byTop.get(t) ?? [];
     const visible = members.filter((s) => onSlideVisible(s, ctx));
-    const boxes = visible.map((s) => s.box);
-    const box = boxes.length
-      ? {
-          x: Math.min(...boxes.map((b) => b.x)),
-          y: Math.min(...boxes.map((b) => b.y)),
-          w: Math.max(...boxes.map((b) => b.x + b.w)) - Math.min(...boxes.map((b) => b.x)),
-          h: Math.max(...boxes.map((b) => b.y + b.h)) - Math.min(...boxes.map((b) => b.y)),
-        }
-      : null;
     const readable = visible.some((s) => (s.kind === 'text' && shapeText(s)) || (['picture', 'chart', 'table', 'media'].includes(s.kind) && !s.decorative));
-    items.push({ top: t, box, readable, isTitle: members.some((s) => s.isTitle) });
+    items.push({
+      top: t,
+      // Stacking uses every member, visible or not: hidden objects still have a z-order.
+      box: unionBox(members.map((s) => s.box)),
+      visualBox: unionBox(visible.map((s) => s.box)),
+      readable,
+      isTitle: members.some((s) => s.isTitle),
+    });
   }
   return items;
 }
@@ -243,12 +257,12 @@ function topItems(slide: ResolvedSlide, ctx: RuleContext): TopItem[] {
 function visualRank(items: TopItem[], slideH: number): Map<number, number> {
   const band = slideH * 0.05;
   const visual = items
-    .filter((i) => i.readable && i.box)
+    .filter((i) => i.readable && i.visualBox)
     .sort((a, b) => {
       if (a.isTitle !== b.isTitle) return a.isTitle ? -1 : 1;
-      const dy = a.box!.y - b.box!.y;
+      const dy = a.visualBox!.y - b.visualBox!.y;
       if (Math.abs(dy) > band) return dy;
-      return a.box!.x - b.box!.x;
+      return a.visualBox!.x - b.visualBox!.x;
     });
   return new Map(visual.map((i, r) => [i.top, r]));
 }
@@ -272,7 +286,8 @@ export function constrainedOrder(items: TopItem[], rank: Map<number, number>): n
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
       const a = items[i]!.box, b = items[j]!.box;
-      if (a && b && boxesOverlap(a, b)) preds[j]!.push(i);
+      // Unknown bounds count as overlapping everything, so such entries keep their stacking.
+      if (!a || !b || boxesOverlap(a, b)) preds[j]!.push(i);
     }
   }
   const indeg = preds.map((p) => p.length);

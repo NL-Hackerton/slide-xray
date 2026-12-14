@@ -73,6 +73,8 @@ flowchart LR
 
 "unclear": the tool reported a failed "Fonts & Text" check without details. Structure checks are well covered by existing tools; what they miss is anything that needs the effective color, size and background of the text.
 
+Because a deck we built ourselves can favor our own tool, we also ran two of the real decks below through Preflight A11y, Safe to Send and accessibility.build. None of them reported the invisible gibberish on slide 44 of deck 15, and none reported the 1.75:1 yellow-on-white slide numbers in deck 02; two of them state in their results that PowerPoint contrast is not checked.
+
 **Sixteen real lecture decks.** We ran the engine on all 16 CC-licensed lecture decks (.pptx, under 30 MB) returned by a Zenodo search for lecture slides — 735 slides in total. The decks are not redistributed; the records and per-deck numbers are in [docs/evaluation.md](docs/evaluation.md).
 
 - 2,260 findings: 784 images without alt text, 867 contrast findings (including text on photos flagged for a human check), 243 reading-order problems, 194 slides without a title, 29 pieces of hidden text (12 same color as the background, 7 covered by another object, 7 off the slide, 3 with zero-width characters).

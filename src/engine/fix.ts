@@ -17,6 +17,8 @@ const PPR_ORDER = [
   'lnSpc', 'spcBef', 'spcAft', 'buClrTx', 'buClr', 'buSzTx', 'buSzPct', 'buSzPts', 'buFontTx', 'buFont',
   'buNone', 'buAutoNum', 'buChar', 'buBlip', 'tabLst', 'defRPr', 'extLst',
 ] as const;
+// Schema sequence of p:spPr children.
+const SPPR_ORDER = ['xfrm', 'custGeom', 'prstGeom', 'noFill', 'solidFill', 'gradFill', 'blipFill', 'pattFill', 'grpFill', 'ln', 'effectLst', 'effectDag', 'scene3d', 'sp3d', 'extLst'] as const;
 // Schema sequence of p:cNvPr children.
 const CNVPR_ORDER = ['hlinkClick', 'hlinkHover', 'extLst'] as const;
 // Schema sequence of p:nvPr children.
@@ -74,6 +76,21 @@ function promoteToTitle(shape: ResolvedShape, slideShapes: ResolvedShape[]): voi
     }
   }
   const txBody = kid(shape.el, NS.p, 'txBody');
+  // Empty-line height comes from a:endParaRPr; pin it too or the title style's size applies.
+  const firstSize = shape.runs[0] ? String(Math.round(shape.runs[0].baseSizePt * 100)) : null;
+  for (const end of txBody ? Array.from(txBody.getElementsByTagNameNS(NS.a, 'endParaRPr')) : []) {
+    if (!end.hasAttribute('sz') && firstSize) end.setAttribute('sz', firstSize);
+  }
+  // A placeholder inherits fill and outline from the layout's title; pin "none" when the box has its own nothing.
+  const spPr = kid(shape.el, NS.p, 'spPr');
+  if (spPr && !path(shape.el, 'p:style')) {
+    if (!elementChildren(spPr).some((c) => FILL_TAGS.has(c.localName))) insertInOrder(spPr, createEl(doc, NS.a, 'noFill'), SPPR_ORDER);
+    if (!kid(spPr, NS.a, 'ln')) {
+      const ln = createEl(doc, NS.a, 'ln');
+      ln.appendChild(createEl(doc, NS.a, 'noFill'));
+      insertInOrder(spPr, ln, SPPR_ORDER);
+    }
+  }
   const paras = txBody ? elementChildren(txBody).filter((c) => c.localName === 'p') : [];
   paras.forEach((p, i) => {
     let pPr = kid(p, NS.a, 'pPr');
