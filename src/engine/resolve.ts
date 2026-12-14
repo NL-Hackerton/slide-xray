@@ -432,6 +432,18 @@ interface DrawnShape {
   box: Box | null;
   fill: Fill;
   owner: Layer;
+  /** The fill covers (roughly) the whole bounding box. Irregular outlines only partly do. */
+  rectLike: boolean;
+}
+
+const RECT_LIKE_GEOMETRY = new Set(['rect', 'roundRect', 'snip1Rect', 'snip2SameRect', 'snip2DiagRect', 'snipRoundRect', 'round1Rect', 'round2SameRect', 'round2DiagRect', 'flowChartProcess', 'flowChartAlternateProcess', 'plaque', 'frame']);
+
+function isRectLike(el: Element): boolean {
+  if (el.localName !== 'sp') return el.localName === 'pic' || el.localName === 'graphicFrame';
+  const spPr = kid(el, NS.p, 'spPr');
+  if (kid(spPr, NS.a, 'custGeom')) return false;
+  const prst = kid(spPr, NS.a, 'prstGeom')?.getAttribute('prst');
+  return !prst || RECT_LIKE_GEOMETRY.has(prst);
 }
 
 function shapeBox(env: SlideEnv, el: Element, owner: Layer, t: Xform): Box | null {
@@ -517,7 +529,11 @@ function backgroundUnder(textBox: Box, slideBg: Fill, below: DrawnShape[], ownFi
   else if (slideBg.kind === 'image') colors = null;
   else colors = [WHITE];
   let image = slideBg.kind === 'image';
-  const layers = [...below.filter((d) => d.box && overlapFraction(textBox, d.box) >= 0.5).map((d) => d.fill), ownFill];
+  const under = below.filter((d) => d.box && d.fill.kind !== 'none' && overlapFraction(textBox, d.box) >= 0.5);
+  // A filled freeform or ellipse under the text covers only part of its bounding box, so the
+  // color directly behind the glyphs is not known from the file alone.
+  if (under.some((d) => !d.rectLike)) return { kind: 'unknown', reason: 'An irregular shape (not a rectangle) sits behind this text, so its exact background varies. Check contrast by eye.' };
+  const layers = [...under.map((d) => d.fill), ownFill];
   for (const f of layers) {
     if (f.kind === 'none') continue;
     if (f.kind === 'image') {
@@ -596,7 +612,7 @@ export function resolveSlide(pkg: PptxPackage, part: string, index: number, size
       if (!l) continue;
       for (const w of walk(l.spTree)) {
         if (placeholderOf(w.el)) continue;
-        drawn.push({ el: w.el, box: shapeBox(env, w.el, l, w.t), fill: shapeFill(env, w.el, l), owner: l });
+        drawn.push({ el: w.el, box: shapeBox(env, w.el, l, w.t), fill: shapeFill(env, w.el, l), owner: l, rectLike: isRectLike(w.el) });
       }
     }
   }
@@ -605,7 +621,7 @@ export function resolveSlide(pkg: PptxPackage, part: string, index: number, size
   const shapes: ResolvedShape[] = [];
   const items = [...walk(slide.spTree)];
   for (const w of items) {
-    drawn.push({ el: w.el, box: shapeBox(env, w.el, slide, w.t), fill: shapeFill(env, w.el, slide), owner: slide });
+    drawn.push({ el: w.el, box: shapeBox(env, w.el, slide, w.t), fill: shapeFill(env, w.el, slide), owner: slide, rectLike: isRectLike(w.el) });
   }
   items.forEach((w, i) => {
     const el = w.el;
@@ -644,7 +660,7 @@ export function resolveSlide(pkg: PptxPackage, part: string, index: number, size
       paraSpacing: text.paraSpacing,
       anchor,
       background,
-      opaqueFill: ownFill.kind === 'image' || (ownFill.kind === 'solid' && ownFill.colors.every((c) => c.a >= 0.999)),
+      opaqueFill: d.rectLike && (ownFill.kind === 'image' || (ownFill.kind === 'solid' && ownFill.colors.every((c) => c.a >= 0.999))),
       ...(table ? { tableHeader: table.header, cells: table.cells } : {}),
       el,
       cNvPr,

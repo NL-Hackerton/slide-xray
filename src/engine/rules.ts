@@ -70,7 +70,7 @@ function contrastIssues(slide: ResolvedSlide, ctx: RuleContext): Issue[] {
         wcag: 'WCAG 2.1 SC 1.4.3 Contrast (Minimum)',
         slide: slide.index,
         shapeKey: s.key,
-        title: `Check contrast by eye: text ${label(s)} sits on a picture`,
+        title: `Check contrast by eye: text ${label(s)} sits on ${s.background.kind === 'image' ? 'a picture' : 'an irregular shape or unsupported fill'}`,
         detail: s.background.kind === 'unknown' ? s.background.reason : 'The background behind this text is an image, so its contrast cannot be computed from the file.',
         evidence: [],
       });
@@ -290,15 +290,34 @@ export function constrainedOrder(items: TopItem[], rank: Map<number, number>): n
   return done.map((i) => items[i]!.top);
 }
 
+/** Share of item pairs whose relative order differs between two sequences (normalized Kendall tau distance). */
+function inversionRatio(a: number[], b: number[]): number {
+  const pos = new Map(b.map((t, i) => [t, i]));
+  let inv = 0, pairs = 0;
+  for (let i = 0; i < a.length; i++) {
+    for (let j = i + 1; j < a.length; j++) {
+      pairs += 1;
+      if (pos.get(a[i]!)! > pos.get(a[j]!)!) inv += 1;
+    }
+  }
+  return pairs ? inv / pairs : 0;
+}
+
+/** Minimum share of swapped pairs before a non-title order difference is reported. */
+const ORDER_INVERSION_THRESHOLD = 0.34;
+
 function readingOrderIssues(slide: ResolvedSlide, ctx: RuleContext): Issue[] {
   const items = topItems(slide, ctx);
   const rank = visualRank(items, slide.size.h);
   const current = items.filter((i) => rank.has(i.top)).map((i) => i.top);
   const visual = [...rank.entries()].sort((a, b) => a[1] - b[1]).map(([t]) => t);
   if (current.length < 2 || current.every((t, i) => t === visual[i])) return [];
+  const titleLate = !!items.find((i) => i.isTitle && rank.has(i.top)) && current[0] !== visual[0];
+  // Small local swaps (a footnote read before a caption) are common and harmless; report only
+  // a late title or an order that is substantially scrambled.
+  if (!titleLate && (current.length < 3 || inversionRatio(current, visual) < ORDER_INVERSION_THRESHOLD)) return [];
   const order = constrainedOrder(items, rank);
   const changed = order.some((t, i) => t !== items[i]!.top);
-  const titleLate = items.find((i) => i.isTitle && rank.has(i.top)) && current[0] !== visual[0];
   return [
     {
       id: `order:${slide.index}`,
