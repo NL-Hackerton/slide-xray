@@ -10,7 +10,7 @@ Slide X-ray opens a PowerPoint deck (.pptx) in your browser and shows every slid
 
 When the three disagree, something is wrong: text nobody can see but a screen reader reads aloud, text that is visible but too faint to read, a title that is read last, a picture announced as "Image 0". Slide X-ray finds these problems, fixes the ones that can be fixed safely, writes a new .pptx, and re-checks the fixed file.
 
-- **Live app:** {LIVE_URL}
+- **Live app:** https://nl-hackerton.github.io/slide-xray/
 - **Demo video (2:30):** {VIDEO_URL}
 - **Who it is for:** instructors and teaching assistants making lecture decks meet WCAG 2.1 AA. U.S. public colleges must meet the ADA Title II web rule by April 26, 2027 (entities serving 50,000 people or more) or April 26, 2028 ([ADA.gov](https://www.ada.gov/title-ii-web-rule)).
 - **Privacy:** the file never leaves your browser. There is no server; the page's Content Security Policy blocks connections to other origins.
@@ -55,7 +55,34 @@ flowchart LR
 
 ## Results
 
-{MEASURED RESULTS: tests, real decks, pixel diff, comparison}
+**Same file, five tools.** We ran the sample deck (six slides, ten planted problems) through four free checkers and Slide X-ray on 2026-12-14:
+
+| Planted problem | Preflight A11y | Safe to Send | accessibility.build | Accessible Notes | Slide X-ray |
+|---|---|---|---|---|---|
+| Pale gray subtitle, 2.07:1 | missed | n/a | missed | unclear | found + fixed |
+| Dark gray text on navy, 1.80:1 | missed | n/a | missed | unclear | found + fixed |
+| White-on-white note with quiz answers | missed | missed | missed | missed | found + removed |
+| Old caption parked off the slide | missed | found | missed | missed | found + removed |
+| 1-pt instruction aimed at AI summarizers | "text below 9 pt" | missed | missed | unclear | found + removed |
+| Zero-width character | missed | missed | missed | missed | found + stripped |
+| No slide title | found | n/a | found | found | found + title promoted |
+| Title read last | found | n/a | found | found | found + reordered |
+| Picture without alt text | found | n/a | found | found | found + asks for text |
+| Table without header row | found | n/a | found | missed | found + fixed |
+| Writes a fixed file and re-checks it | no | no | no | no | yes |
+
+"unclear": the tool reported a failed "Fonts & Text" check without details. Structure checks are well covered by existing tools; what they miss is anything that needs the effective color, size and background of the text.
+
+**Sixteen real lecture decks.** We ran the engine on all 16 CC-licensed lecture decks (.pptx, under 30 MB) returned by a Zenodo search for lecture slides — 735 slides in total. The decks are not redistributed; the records and per-deck numbers are in [docs/evaluation.md](docs/evaluation.md).
+
+- 2,260 findings: 784 images without alt text, 867 contrast findings (including text on photos flagged for a human check), 243 reading-order problems, 194 slides without a title, 29 pieces of hidden text (12 same color as the background, 7 covered by another object, 7 off the slide, 3 with zero-width characters).
+- After **Fix all**, re-checking every fixed file found **0 remaining automatic fixes** in all 16 decks; median score went from 82.5 to 88.0. What remains is work only a person can do — mostly alt text.
+- All 16 fixed decks open in LibreOffice Impress and export to PDF with the same page count as the originals.
+- We compared flagged slides against rendered images. One false positive (a white freeform line pattern treated as a filled rectangle behind a title) led to the rule that text over irregular shapes is sent to a human check instead of guessed.
+
+**The fix does not move anything.** Rendering the sample deck before and after fixing with LibreOffice at 60 dpi, the changed pixels per slide were at most 0.12% (the recolored text and a sub-pixel shift of the promoted title).
+
+**Tests.** `npm test` runs 14 unit tests (inheritance, backgrounds, contrast search, every rule, fixes, re-check, byte-identical untouched parts, and a LibreOffice round trip when `soffice` is installed). `npm run e2e` drives the full flow in Chromium and fails on any console error or CSP violation.
 
 ## Run locally
 
@@ -88,7 +115,21 @@ No API keys are needed.
 
 ## Built with / code we did not write
 
-{FROM research/oss.md with actual versions}
+Shipped in the app:
+
+- [@aiden0z/pptx-renderer](https://github.com/aiden0z/pptx-renderer) 1.4.0 (Apache-2.0) — draws the "Eyes" view of each slide. It bundles [Apache ECharts](https://github.com/apache/echarts) 6.1.0 (Apache-2.0) and mtx-decompressor 1.9.0 (MPL-2.0). Our engine does not use the renderer's color logic.
+- [JSZip](https://github.com/Stuk/jszip) 3.10.2 (MIT, used under its MIT option) — opens the .pptx package and writes the fixed copy.
+- [culori](https://github.com/danburzo/culori) 4.0.2 (MIT) — sRGB/OKLCH conversion and gamut clamping for the color fix.
+- [Preact](https://github.com/preactjs/preact) 11.3.0 (MIT) — UI.
+- Browser built-ins: DOMParser and XMLSerializer for reading and editing slide XML; Web Speech API for "Listen".
+
+Development only (not shipped): Vite 8.4.3 (MIT), TypeScript 7.0.2 (Apache-2.0), Vitest 5.1.2 (MIT), jsdom 31.3.0 (MIT), Playwright 1.66.0 (Apache-2.0), [PptxGenJS](https://github.com/gitbrent/PptxGenJS) 4.0.1 (MIT, generates the sample deck and test fixtures), LibreOffice (round-trip test).
+
+Referenced for ideas only, no code copied: Microsoft's "Rules for the Accessibility Checker"; Preflight A11y, Safe to Send, Invisible Ink, unmasker and PhantomLint (rule ideas such as the 2 pt floor and the Unicode tag-character range); ally-pptx-accessibility (the idea of a hue-preserving contrast fix).
+
+Written during the event for this project: the package reader and writer, the inheritance resolver, the background and visibility engine, the contrast search, all rules, the three views, the fixer, the re-check loop, the UI, the sample deck and the tests.
+
+AI tools: the code, tests and text were developed with AI coding assistants (Anthropic Claude models in an agentic coding tool). Every number in this README comes from running the code.
 
 ## License
 
