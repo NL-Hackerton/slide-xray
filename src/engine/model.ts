@@ -41,6 +41,8 @@ export interface ResolvedRun {
 
 export type ShapeKind = 'text' | 'picture' | 'table' | 'chart' | 'media' | 'other';
 
+export type ParaSpacing = Partial<Record<'lnSpc' | 'spcBef' | 'spcAft', Element>>;
+
 export interface ResolvedShape {
   /** Stable key `${slide}:${id}` shared by the three views. */
   key: string;
@@ -60,6 +62,8 @@ export interface ResolvedShape {
   runs: ResolvedRun[];
   /** Effective paragraph alignment per paragraph index. */
   paraAlign: string[];
+  /** Effective line/paragraph spacing elements per paragraph index (absent keys mean PowerPoint defaults). */
+  paraSpacing: ParaSpacing[];
   /** Effective vertical anchor of the text body (t, ctr, b). */
   anchor: string;
   background: Background;

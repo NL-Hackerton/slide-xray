@@ -11,7 +11,7 @@ import {
   type ColorContext,
   type RGBA,
 } from './color';
-import type { Background, Box, ResolvedDeck, ResolvedRun, ResolvedShape, ResolvedSlide, ShapeKind, Step } from './model';
+import type { Background, Box, ParaSpacing, ResolvedDeck, ResolvedRun, ResolvedShape, ResolvedSlide, ShapeKind, Step } from './model';
 import type { PptxPackage } from './package';
 import { DECORATIVE_EXT_URI, NS, attrBool, attrNum, desc, elementChildren, kid, kids, path } from './xml';
 
@@ -345,12 +345,15 @@ interface ResolvedText {
   runs: ResolvedRun[];
   /** Effective paragraph alignment per paragraph index (l, ctr, r, just, ...). */
   paraAlign: string[];
+  /** Effective line and paragraph spacing elements per paragraph index (absent means PowerPoint defaults). */
+  paraSpacing: ParaSpacing[];
 }
 
 function resolveRuns(env: SlideEnv, shapeEl: Element, owner: Layer, txBody: Element | null, shapeLabel: string): ResolvedText {
-  if (!txBody) return { runs: [], paraAlign: [] };
+  if (!txBody) return { runs: [], paraAlign: [], paraSpacing: [] };
   const runs: ResolvedRun[] = [];
   const paraAlign: string[] = [];
+  const paraSpacing: ParaSpacing[] = [];
   const scale = fontScale(env, shapeEl, owner);
   const styleFont = colorChild(path(shapeEl, 'p:style', 'a:fontRef'));
   const styleFontColor = styleFont ? resolveColor(styleFont, env.ctx) : null;
@@ -363,11 +366,15 @@ function resolveRuns(env: SlideEnv, shapeEl: Element, owner: Layer, txBody: Elem
       sources = textSources(env, shapeEl, owner, lvl, txBody, styleFontColor);
       sourcesByLvl.set(lvl, sources);
     }
-    // Alignment lives on the paragraph properties that own each a:defRPr.
-    paraAlign[para] =
-      pPr?.getAttribute('algn') ??
-      sources.map((s) => s.el?.parentElement?.getAttribute('algn')).find((a): a is string => !!a) ??
-      'l';
+    // Alignment and spacing live on the paragraph properties that own each a:defRPr.
+    const pPrChain = [pPr, ...sources.map((s) => s.el?.parentElement ?? null)].filter((e): e is Element => !!e);
+    paraAlign[para] = pPrChain.map((e) => e.getAttribute('algn')).find((a): a is string => !!a) ?? 'l';
+    const spacing: ParaSpacing = {};
+    for (const tag of ['lnSpc', 'spcBef', 'spcAft'] as const) {
+      const found = pPrChain.map((e) => kid(e, NS.a, tag)).find((e): e is Element => !!e);
+      if (found) spacing[tag] = found;
+    }
+    paraSpacing[para] = spacing;
     for (const r of elementChildren(p)) {
       if (r.namespaceURI !== NS.a || (r.localName !== 'r' && r.localName !== 'fld')) continue;
       const text = kid(r, NS.a, 't')?.textContent ?? '';
@@ -414,7 +421,7 @@ function resolveRuns(env: SlideEnv, shapeEl: Element, owner: Layer, txBody: Elem
       runs.push({ text, color, colorFrom, sizePt: base * scale, baseSizePt: base, sizeFrom, bold: bold ?? false, font: font ?? '+mn-lt', para, el: r });
     }
   });
-  return { runs, paraAlign };
+  return { runs, paraAlign, paraSpacing };
 }
 
 // ---------------------------------------------------------------------------
@@ -610,7 +617,7 @@ export function resolveSlide(pkg: PptxPackage, part: string, index: number, size
     const kind = kindOf(el);
     const box = d.box ?? { x: 0, y: 0, w: 0, h: 0 };
     const label = `"${name || `shape ${id}`}"`;
-    const text = kind === 'text' ? resolveRuns(env, el, slide, kid(el, NS.p, 'txBody'), label) : { runs: [], paraAlign: [] };
+    const text = kind === 'text' ? resolveRuns(env, el, slide, kid(el, NS.p, 'txBody'), label) : { runs: [], paraAlign: [], paraSpacing: [] };
     const anchor =
       [el, ...inheritedPlaceholders(env, el, slide).map((x) => x.sp)]
         .map((sp) => path(sp, 'p:txBody', 'a:bodyPr')?.getAttribute('anchor'))
@@ -634,6 +641,7 @@ export function resolveSlide(pkg: PptxPackage, part: string, index: number, size
       isTitle: ph ? TITLE_TYPES.has(ph.type) : false,
       runs: text.runs,
       paraAlign: text.paraAlign,
+      paraSpacing: text.paraSpacing,
       anchor,
       background,
       opaqueFill: ownFill.kind === 'image' || (ownFill.kind === 'solid' && ownFill.colors.every((c) => c.a >= 0.999)),

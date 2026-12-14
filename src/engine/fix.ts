@@ -12,6 +12,11 @@ const RPR_ORDER = [
 const FILL_TAGS = new Set(['noFill', 'solidFill', 'gradFill', 'blipFill', 'pattFill', 'grpFill']);
 // Schema sequence of a:bodyPr children.
 const BODYPR_ORDER = ['prstTxWarp', 'noAutofit', 'normAutofit', 'spAutoFit', 'scene3d', 'sp3d', 'flatTx', 'extLst'] as const;
+// Schema sequence of a:pPr children.
+const PPR_ORDER = [
+  'lnSpc', 'spcBef', 'spcAft', 'buClrTx', 'buClr', 'buSzTx', 'buSzPct', 'buSzPts', 'buFontTx', 'buFont',
+  'buNone', 'buAutoNum', 'buChar', 'buBlip', 'tabLst', 'defRPr', 'extLst',
+] as const;
 // Schema sequence of p:cNvPr children.
 const CNVPR_ORDER = ['hlinkClick', 'hlinkHover', 'extLst'] as const;
 // Schema sequence of p:nvPr children.
@@ -77,10 +82,28 @@ function promoteToTitle(shape: ResolvedShape, slideShapes: ResolvedShape[]): voi
       p.insertBefore(pPr, p.firstElementChild);
     }
     if (!pPr.hasAttribute('algn')) pPr.setAttribute('algn', shape.paraAlign[i] ?? 'l');
+    // Title styles usually carry their own line spacing; pin the current spacing so the text does not shift.
+    for (const tag of ['lnSpc', 'spcBef', 'spcAft'] as const) {
+      if (kid(pPr, NS.a, tag)) continue;
+      const inherited = shape.paraSpacing[i]?.[tag];
+      let el: Element;
+      if (inherited) el = doc.importNode(inherited, true) as Element;
+      else {
+        el = createEl(doc, NS.a, tag);
+        const v = createEl(doc, NS.a, tag === 'lnSpc' ? 'spcPct' : 'spcPts');
+        v.setAttribute('val', tag === 'lnSpc' ? '100000' : '0');
+        el.appendChild(v);
+      }
+      insertInOrder(pPr, el, PPR_ORDER);
+    }
   });
   const bodyPr = kid(txBody, NS.a, 'bodyPr');
   if (bodyPr) {
     if (!bodyPr.hasAttribute('anchor')) bodyPr.setAttribute('anchor', shape.anchor);
+    // Text boxes use the default insets; placeholders would inherit the layout's.
+    for (const [attr, val] of [['lIns', '91440'], ['tIns', '45720'], ['rIns', '91440'], ['bIns', '45720'], ['wrap', 'square']] as const) {
+      if (!bodyPr.hasAttribute(attr)) bodyPr.setAttribute(attr, val);
+    }
     if (!elementChildren(bodyPr).some((c) => ['noAutofit', 'normAutofit', 'spAutoFit'].includes(c.localName))) {
       insertInOrder(bodyPr, createEl(doc, NS.a, 'noAutofit'), BODYPR_ORDER);
     }
