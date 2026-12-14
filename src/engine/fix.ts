@@ -57,6 +57,27 @@ function removeShape(shape: ResolvedShape): void {
   }
 }
 
+/**
+ * Remove hidden runs. A paragraph left without text keeps its line (an empty paragraph sized like
+ * the removed text) so the visible lines below do not move up.
+ */
+function removeRuns(shape: ResolvedShape, indexes: number[]): void {
+  const doc = shape.el.ownerDocument;
+  for (const i of indexes) {
+    const run = shape.runs[i];
+    const p = run?.el?.parentElement;
+    if (!run?.el || !p) continue;
+    run.el.remove();
+    if (elementChildren(p).some((c) => c.localName === 'r' || c.localName === 'fld')) continue;
+    let end = kid(p, NS.a, 'endParaRPr');
+    if (!end) {
+      end = createEl(doc, NS.a, 'endParaRPr');
+      p.appendChild(end);
+    }
+    end.setAttribute('sz', String(Math.round(run.baseSizePt * 100)));
+  }
+}
+
 /** Promote a text box to the slide title placeholder, writing its current look explicitly so nothing moves or restyles. */
 function promoteToTitle(shape: ResolvedShape, slideShapes: ResolvedShape[]): void {
   for (const s of slideShapes) {
@@ -193,7 +214,7 @@ export function applyFixesToPackage(pkg: PptxPackage, deck: ResolvedDeck, fixes:
         }
         break;
       case 'remove-runs':
-        for (const i of fix.runIndexes) shape!.runs[i]?.el?.remove();
+        removeRuns(shape!, fix.runIndexes);
         break;
       case 'remove-shape':
         removeShape(shape!);
