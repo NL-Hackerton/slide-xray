@@ -11,7 +11,7 @@ Slide X-ray opens a PowerPoint deck (.pptx) in your browser and shows every slid
 When the three disagree, something is wrong: text nobody can see but a screen reader reads aloud, text that is visible but too faint to read, a title that is read last, a picture announced as "Image 0". Slide X-ray finds these problems, fixes the ones that can be fixed safely, writes a new .pptx, and re-checks the fixed file.
 
 - **Live app:** https://nl-hackerton.github.io/slide-xray/
-- **Demo video (1:41):** https://youtu.be/ORLqs8f9tEY
+- **Demo video (1:59):** https://youtu.be/0nYas3UsTwc
 - **Pitch deck (PDF):** [docs/pitch.pdf](docs/pitch.pdf)
 - **Who it is for:** instructors and teaching assistants making lecture decks meet WCAG 2.1 AA. U.S. public colleges must meet the ADA Title II web rule by April 26, 2027 (entities serving 50,000 people or more) or April 26, 2028 ([ADA.gov](https://www.ada.gov/title-ii-web-rule)).
 - **Privacy:** the file never leaves your browser. There is no server; the page's Content Security Policy blocks connections to other origins.
