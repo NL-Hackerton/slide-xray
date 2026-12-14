@@ -82,7 +82,7 @@ Because a deck we built ourselves can favor our own tool, we also ran two of the
 - All 16 fixed decks open in LibreOffice Impress and export to PDF with the same page count as the originals.
 - We compared flagged slides against rendered images. One false positive (a white freeform line pattern treated as a filled rectangle behind a title) led to the rule that text over irregular shapes is sent to a human check instead of guessed.
 
-**The fix does not move anything.** Rendering the sample deck before and after fixing with LibreOffice at 60 dpi, the changed pixels per slide were at most 0.12% (the recolored text and a sub-pixel shift of the promoted title).
+**Fixes keep the look.** We rendered every exported page of all 16 original and fixed decks with LibreOffice (727 pages) and compared pixels. 718 pages changed by less than 1%; the mean per deck was at most 0.16%. The 9 pages above 1% are explained: 5 white titles on a green background darkened to pass contrast (an intended, visible change), 2 recolored light-colored text, 1 table whose new header row takes the table style's header formatting (as ticking "Header Row" does in PowerPoint), and 1 line that reflowed after invisible text was removed from it. On the sample deck the largest change is 0.12% of a slide.
 
 **Tests.** `npm test` runs 14 unit tests (inheritance, backgrounds, contrast search, every rule, fixes, re-check, byte-identical untouched parts, and a LibreOffice round trip when `soffice` is installed). `npm run e2e` drives the full flow in Chromium (fails on any console error or CSP violation), runs axe-core WCAG 2.1 AA rules on every screen of the app itself, and repeats the flow with the keyboard alone.
 
